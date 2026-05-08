@@ -1,125 +1,76 @@
-# Servidor VPI — Puente WhatsApp ↔ n8n
+# Servidor VPI — WhatsApp Bot con DeepSeek
 
-Conecta el número **+34 603 44 87 65** al agente de seguros IA existente en [`agente_seguros_ai`](https://github.com/sebsv123/agente_seguros_ai).
+Bot de WhatsApp para **Valentín Protección Integral** usando `whatsapp-web.js` + DeepSeek API.
 
 ## Arquitectura
 
 ```
-WhatsApp (móvil + bot) ──► whatsapp-web.js ──► POST /webhook ──► n8n ──► DeepSeek
-       ▲                                                                    │
-       └─────────────────────── respuesta ◄─────────────────────────────────┘
+WhatsApp (móvil + bot) ──► whatsapp-web.js ──► DeepSeek API (deepseek-chat)
+       ▲                                              │
+       └────────────────── respuesta ◄─────────────────┘
 ```
 
 - El móvil sigue funcionando en paralelo gracias al multi-device de WhatsApp.
-- El túnel ya está resuelto con **cloudflared** en `agente_seguros_ai` — no hace falta ngrok.
-- No reinventamos el agente — ese ya existe en el otro repo.
+- No necesita n8n, ngrok ni cloudflared — la IA responde directamente.
+- Sesión persistente con `LocalAuth` — no pide QR al reiniciar.
 
 ## Requisitos
 
 - Windows 10/11 o AntiX Linux
 - Node.js 18+ (el `setup.bat` lo instala automáticamente)
+- API key de DeepSeek (gratis en https://platform.deepseek.com/api_keys)
 - Conexión a Internet
 
-## Instalación (Windows — con doble clic)
+## Instalación Rápida (Windows — doble clic)
 
-1. Clona este repositorio:
-   ```cmd
-   git clone https://github.com/sebsv123/servidor_vpi.git
-   cd servidor_vpi
-   ```
-
-2. Ejecuta `setup.bat` como Administrador (doble clic):
-   - Instala Node.js si no lo tienes
-   - Instala PM2 globalmente
-   - Ejecuta `npm install`
-   - Crea `.env` desde `.env.example`
-
-3. Edita el archivo `.env`:
-   ```
-   N8N_WEBHOOK_URL=https://tudominio.cloudflared.com/webhook/whatsapp
-   ```
-
-4. Arranca el servidor:
-   ```cmd
-   pm2 start ecosystem.config.js
-   ```
-
-5. Escanea el código QR con tu WhatsApp:
-   - Abre WhatsApp → Menú (⋮) → Dispositivos vinculados → Vincular un dispositivo
-   - Apunta la cámara al QR que aparece en la terminal
-
-6. Verifica que funciona:
-   ```
-   http://localhost:3000/health
-   ```
-   Debería responder: `{"status":"ok","whatsapp":"connected","phone":"34603448765"}`
-
-## Instalación (AntiX Linux — backup)
-
-```bash
-# 1. Instalar Node.js 22.x
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-sudo apt-get install -y nodejs chromium
-
-# 2. Clonar e instalar
+```cmd
 git clone https://github.com/sebsv123/servidor_vpi.git
 cd servidor_vpi
-npm install
-
-# 3. Configurar .env
-cp .env.example .env
-nano .env   # pegar N8N_WEBHOOK_URL
-
-# 4. Instalar PM2 y arrancar
-sudo npm install -g pm2
-pm2 start ecosystem.config.js
-pm2 save
-sudo env PATH=$PATH:/usr/bin pm2 startup systemd -u $(whoami) --hp /home/$(whoami)
-
-# 5. Escanear QR
-pm2 logs servidor-vpi
 ```
 
-## Gestión con PM2
+Ejecuta `setup.bat` como Administrador (doble clic). Luego:
+
+```cmd
+# Editar .env con tu API key
+notepad .env
+# Poner: DEEPSEEK_API_KEY=sk-xxxxxxxxxxxxxxxx
+
+# Arrancar con PM2
+pm2 start ecosystem.config.js
+
+# Escanear QR con WhatsApp
+# WhatsApp > Menú > Dispositivos vinculados > Vincular dispositivo
+```
+
+## Instalación Manual (cualquier SO)
+
+```bash
+# 1. Instalar dependencias
+npm install
+
+# 2. Configurar .env
+cp .env.example .env
+nano .env   # pegar DEEPSEEK_API_KEY
+
+# 3. Arrancar
+node index.js
+# o con PM2: pm2 start ecosystem.config.js
+```
+
+## Comandos del Bot
 
 | Comando | Descripción |
 |---------|-------------|
-| `pm2 start ecosystem.config.js` | Iniciar el servidor |
-| `pm2 stop servidor-vpi` | Detener el servidor |
-| `pm2 restart servidor-vpi` | Reiniciar el servidor |
-| `pm2 logs servidor-vpi` | Ver logs en tiempo real |
-| `pm2 save` | Guardar la lista de procesos |
-| `pm2 startup` | Arranque automático al iniciar Windows/Linux |
+| `!ping` | Verifica que el bot responde |
+| `!status` | Muestra estado del servidor, WhatsApp y DeepSeek |
+| `!reset` | Reinicia la conversación actual |
 
 ## Variables de Entorno
 
 | Variable | Obligatoria | Descripción |
 |----------|-------------|-------------|
-| `N8N_WEBHOOK_URL` | ✅ Sí | URL del webhook de n8n (ej: `https://tunel.cloudflared.com/webhook/whatsapp`) |
+| `DEEPSEEK_API_KEY` | ✅ Sí | API key de DeepSeek (https://platform.deepseek.com/api_keys) |
 | `PORT` | ❌ No | Puerto para health check (default: `3000`) |
-
-## Formato del Payload a n8n
-
-```json
-{
-  "from": "34603448765@c.us",
-  "body": "Hola, quiero información sobre seguros",
-  "timestamp": 1712345678,
-  "type": "whatsapp_incoming"
-}
-```
-
-## Formato de Respuesta esperada de n8n
-
-El webhook debe devolver JSON. El servidor acepta estos formatos:
-
-```json
-{ "reply": "Texto de respuesta" }
-{ "response": "Texto de respuesta" }
-{ "text": "Texto de respuesta" }
-{ "message": "Texto de respuesta" }
-"Texto de respuesta plano"
-```
 
 ## Health Check
 
@@ -132,31 +83,37 @@ Respuesta:
 {
   "status": "ok",
   "whatsapp": "connected",
-  "phone": "34603448765"
+  "phone": "34603448765",
+  "deepseek": "configured",
+  "conversations": 3
 }
 ```
 
-## Sesión Persistente
+## Gestión con PM2
 
-La sesión de WhatsApp se guarda en `./.wwebjs_auth/`. Al reiniciar el servidor **no hará falta escanear el QR de nuevo**, siempre que no se borre esa carpeta.
+| Comando | Descripción |
+|---------|-------------|
+| `pm2 start ecosystem.config.js` | Iniciar el servidor |
+| `pm2 stop servidor-vpi` | Detener |
+| `pm2 restart servidor-vpi` | Reiniciar |
+| `pm2 logs servidor-vpi` | Ver logs |
+| `pm2 save` | Guardar procesos |
+| `pm2 startup` | Arranque automático al iniciar sistema |
 
 ## Solución de Problemas
 
-**El QR no aparece:**
+**El QR no aparece o error de autenticación:**
 ```cmd
 pm2 delete servidor-vpi
 rmdir /s .wwebjs_auth
 pm2 start ecosystem.config.js
 ```
 
-**Error de autenticación:**
-- Abre WhatsApp → Dispositivos vinculados → Cierra sesión del dispositivo antiguo
-- Borra `.wwebjs_auth/` y reinicia
+**DeepSeek no responde:**
+- Verifica que `DEEPSEEK_API_KEY` sea correcta en `.env`
+- Prueba con curl: `curl https://api.deepseek.com/v1/chat/completions -H "Authorization: Bearer sk-xxx" -H "Content-Type: application/json" -d "{\"model\":\"deepseek-chat\",\"messages\":[{\"role\":\"user\",\"content\":\"Hola\"}]}"`
 
-**n8n no responde:**
-- Verifica que `N8N_WEBHOOK_URL` sea correcta
-- Verifica que cloudflared esté activo en `agente_seguros_ai`
-- Prueba con curl: `curl -X POST <N8N_WEBHOOK_URL> -H "Content-Type: application/json" -d "{\"test\":true}"`
+**Error "fetch is not defined":** Usa Node.js 18+ o ejecuta `npm install node-fetch@2`
 
 ## Licencia
 
