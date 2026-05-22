@@ -1,5 +1,46 @@
+# Dependencies
 node_modules/
+
+# WhatsApp session data
 .wwebjs_auth/
 .wwebjs_cache/
+
+# Environment variables
 .env
+.env.local
+.env.*.local
+!.env.example
+
+# Logs
 *.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# ==============================
+# SECURITY — NEVER COMMIT THESE
+# ==============================
+# Accidental shell output files
+tatus
+status
+psql
+
+# Backups
+backups/
+backup*/
+*.bak
+*.tgz
+*.tar.gz
+
+# Database dumps
+*.sql
+*.sqlite
+*.sqlite3
+*.db
+
+# Test scripts with hardcoded data
+_test_*.mjs
+_test_*.js
+_test_*.json
