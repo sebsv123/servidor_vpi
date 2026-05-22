@@ -6,6 +6,7 @@
  *
  * Variables de entorno (ver .env):
  *   DEEPSEEK_API_KEY  — API key de DeepSeek (obligatorio)
+ *   AGENT_PHONE       — Número del agente sin + (obligatorio, ej: 34603448765)
  *   PORT              — Puerto HTTP para health check (opcional, default 3000)
  */
 
@@ -17,11 +18,16 @@ require('dotenv').config();
 
 // ── Config ──────────────────────────────────────────────────────────────────
 const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
+const AGENT_PHONE = process.env.AGENT_PHONE;
 const PORT = process.env.PORT || 3000;
-const MI_NUMERO = '34603448765'; // Número del agente (sin +)
 
 if (!DEEPSEEK_API_KEY) {
   console.error('[ERROR] Falta DEEPSEEK_API_KEY. Defínela en el archivo .env');
+  process.exit(1);
+}
+
+if (!AGENT_PHONE) {
+  console.error('[ERROR] Falta AGENT_PHONE. Defínela en el archivo .env (ej: 34603448765)');
   process.exit(1);
 }
 
@@ -274,22 +280,16 @@ async function consultarDeepSeek(mensaje, historial) {
 // ── Mensaje entrante → DeepSeek → respuesta ─────────────────────────────────
 client.on('message', async (msg) => {
   try {
-    // Ignorar mensajes del propio bot
     if (msg.fromMe) return;
-
-    // Ignorar estados
     if (msg.from === 'status@broadcast') return;
 
     const from = msg.from;
     const body = msg.body.trim();
-
-    // Ignorar mensajes vacíos
     if (!body) return;
 
     console.log(`\n[→] De: ${from}`);
     console.log(`[→] Mensaje: "${body}"`);
 
-    // ── Comandos del sistema ──────────────────────────────────────────────
     if (body.startsWith('!')) {
       const handled = handleCommand(body, from);
       if (handled) {
@@ -298,21 +298,16 @@ client.on('message', async (msg) => {
       }
     }
 
-    // ── Inicializar historial si no existe ─────────────────────────────────
     if (!conversations.has(from)) {
       conversations.set(from, []);
     }
     const historial = conversations.get(from);
-
-    // Guardar mensaje del usuario en historial
     historial.push({ role: 'user', content: body });
 
-    // ── Consultar DeepSeek ────────────────────────────────────────────────
     console.log('[~] Consultando DeepSeek...');
     const reply = await consultarDeepSeek(body, historial);
 
     if (!reply) {
-      // Fallback humano
       const fallback = '⚠️ No pude procesar tu consulta en este momento. Un asesor de Valentín Protección Integral te llamará pronto. También puedes contactar directamente al **603 44 87 65**.';
       await client.sendMessage(from, fallback);
       console.log(`[←] Fallback enviado a ${from}`);
@@ -323,15 +318,12 @@ client.on('message', async (msg) => {
       historial.push({ role: 'assistant', content: reply });
     }
 
-    // Limitar tamaño del historial
     if (historial.length > MAX_HISTORY * 2) {
       conversations.set(from, historial.slice(-MAX_HISTORY));
     }
 
   } catch (err) {
     console.error(`[✗] Error procesando mensaje:`, err.message);
-
-    // Fallback humano en caso de error
     try {
       const fallback = '⚠️ Estoy teniendo problemas técnicos. Un asesor humano de Valentín Protección Integral te contactará pronto. Mientras tanto, llámanos al **603 44 87 65**.';
       await client.sendMessage(msg.from, fallback);
@@ -367,6 +359,6 @@ console.log('╔═════════════════════�
 console.log('║   SERVICIO VPI — WhatsApp + DeepSeek        ║');
 console.log('║   Valentín Protección Integral              ║');
 console.log('╚══════════════════════════════════════════════╝');
-console.log(`[~] Número: +34 ${MI_NUMERO}`);
+console.log(`[~] Número: +${AGENT_PHONE}`);
 console.log('[~] Iniciando cliente de WhatsApp...');
 client.initialize();
